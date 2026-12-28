@@ -20,6 +20,7 @@ FRONTEND_SERVICES: frozenset[str] = frozenset({
     "macal-new-web",
     "maia-banks",
     "maia-inmobiliarias",
+    "sellerty-web",
 })
 
 BACKEND_SERVICES: frozenset[str] = frozenset({
@@ -27,6 +28,7 @@ BACKEND_SERVICES: frozenset[str] = frozenset({
     "macal-api",
     "macal-users-api",
     "payment-gateway",
+    "sellerty-api",
 })
 
 KNOWN_SERVICES: frozenset[str] = FRONTEND_SERVICES | BACKEND_SERVICES

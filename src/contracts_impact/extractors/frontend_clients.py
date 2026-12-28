@@ -25,6 +25,8 @@ Patterns detected:
        upstream path as the helper's first argument, so the path is that
        literal and the verb is the call's `method:` option, the helper's own
        literal default, or the enclosing exported handler, in that order.
+6. API composables: useApi().api('/path', schema, { method }) in the fronts listed in
+   COMPOSABLE_APIS (target fixed per front; the path is already absolute).
 
 Targets are resolved in this order:
 - Hardcoded known singleton/wrapper names → service map
@@ -113,6 +115,13 @@ FRONTEND_ENV_TO_SERVICE: dict[str, str] = {
     "macalApiUrl": "macal-api",
 }
 
+# Composable `useX()` that returns an `api(path, ...)` caller, per frontend → (composable,
+# backend). Scoped by service because the names are generic: another front could reuse
+# `useApi` for a different backend. The paths it receives are already absolute.
+COMPOSABLE_APIS: dict[str, tuple[str, str]] = {
+    "sellerty-web": ("useApi", "sellerty-api"),
+}
+
 # Common verb default
 DEFAULT_VERB: HttpMethod = "GET"
 
@@ -130,6 +139,12 @@ WRAPPER_REQUEST_RE = re.compile(
     r"(?:<[^>]+>)?\s*"
     r"\(\s*event\s*,\s*[`'\"](?P<path>/[^`'\"]+)[`'\"]"
     r"(?:\s*,\s*\{[^{}]*?method:\s*['\"](?P<method>GET|POST|PUT|PATCH|DELETE)['\"])?"
+)
+
+# Pattern 6: useApi().api('/path', schema, { method: 'POST' }) and `const { api } = useApi()`
+COMPOSABLE_API_RE = re.compile(
+    r"\bapi\s*(?:<[^>]+>)?\(\s*(?P<q>[`'\"])(?P<path>/[^`'\"]+)(?P=q)"
+    r"(?:[^()]*?method:\s*['\"](?P<method>GET|POST|PUT|PATCH|DELETE)['\"])?"
 )
 
 # Pattern 3: apiFetch('/path', { method: 'POST' }) and apiFetch(`/path`, ...)
@@ -297,6 +312,7 @@ def extract(
         consumers.extend(_extract_singleton_calls(source, rel))
         consumers.extend(_extract_wrapper_request_calls(source, rel))
         consumers.extend(_extract_apifetch_calls(source, rel, local_env_map, path_router))
+        consumers.extend(_extract_composable_api_calls(source, rel, service_name))
         consumers.extend(
             _extract_template_fetch_calls(source, rel, local_env_map, path_router, qs_vars)
         )
@@ -952,6 +968,27 @@ def _extract_apifetch_calls(
             )
         )
     return out
+
+
+def _extract_composable_api_calls(
+    source: str, rel: str, service_name: str
+) -> list[HttpConsumer]:
+    """Pattern 6: calls through the front's API composable (see COMPOSABLE_APIS)."""
+    if service_name not in COMPOSABLE_APIS:
+        return []
+    composable, target = COMPOSABLE_APIS[service_name]
+    if not re.search(rf"\b{re.escape(composable)}\s*\(", source):
+        return []
+    return [
+        HttpConsumer(
+            target=target,
+            method=(m.group("method") or DEFAULT_VERB).upper(),  # type: ignore[arg-type]
+            path=_normalize_path(m.group("path")),
+            caller=f"{rel}::{composable}",
+            line=_line_of(source, m.start()),
+        )
+        for m in COMPOSABLE_API_RE.finditer(source)
+    ]
 
 
 def _detect_apifetch_target(

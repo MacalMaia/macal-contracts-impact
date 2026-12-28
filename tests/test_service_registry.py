@@ -21,6 +21,11 @@ def test_maia_inmobiliarias_is_a_frontend_service() -> None:
     assert "maia-inmobiliarias" in FRONTEND_SERVICES
 
 
+def test_sellerty_services_are_registered() -> None:
+    assert "sellerty-web" in FRONTEND_SERVICES
+    assert "sellerty-api" in BACKEND_SERVICES
+
+
 def test_extract_service_rejects_an_unregistered_name(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="KNOWN_SERVICES"):
         extract_service("maia-inmobiliaria", tmp_path)

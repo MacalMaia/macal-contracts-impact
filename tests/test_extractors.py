@@ -79,6 +79,14 @@ def test_fastapi_routes_basic_extraction(fixtures_root: Path) -> None:
     assert warnings == []
 
 
+def test_fastapi_routes_fstring_prefix_with_settings(fixtures_root: Path) -> None:
+    """`prefix=f"{settings.API_V1_STR}/users"` resolves like a literal prefix."""
+    providers, warnings = fastapi_routes.extract(fixtures_root / "fastapi_routes_fstring_prefix")
+    paths = {(p.method, p.path) for p in providers}
+    assert paths == {("POST", "/api/v1/users/ensure"), ("GET", "/api/v1/users/me")}
+    assert warnings == []
+
+
 def test_http_client_singleton_extraction(fixtures_root: Path) -> None:
     consumers, warnings = http_clients.extract(fixtures_root / "http_client_singleton")
     targets_methods = {(c.target, c.method, c.path) for c in consumers}
@@ -300,3 +308,29 @@ def test_frontend_indirect_url_through_builder_and_locals(fixtures_root: Path) -
 
     assert len(triples) == 7
     assert warnings == []
+
+
+def test_frontend_composable_api_calls(fixtures_root: Path) -> None:
+    """Pattern 6: `useApi().api(path, schema, { method })` resolves to the front's backend."""
+    from contracts_impact.extractors import frontend_clients
+
+    consumers, warnings = frontend_clients.extract(
+        fixtures_root / "frontend_composable_api", "sellerty-web"
+    )
+    triples = {(c.method, c.path, c.target) for c in consumers}
+    assert triples == {
+        ("POST", "/api/v1/users/ensure", "sellerty-api"),
+        ("GET", "/api/v1/users/me", "sellerty-api"),
+        ("DELETE", "/api/v1/things/{param}", "sellerty-api"),
+    }
+    assert warnings == []
+
+
+def test_frontend_composable_api_is_scoped_to_its_service(fixtures_root: Path) -> None:
+    """Another front with the same `useApi` name does not get sellerty-api calls."""
+    from contracts_impact.extractors import frontend_clients
+
+    consumers, _ = frontend_clients.extract(
+        fixtures_root / "frontend_composable_api", "macal-new-web"
+    )
+    assert all(c.target != "sellerty-api" for c in consumers)
