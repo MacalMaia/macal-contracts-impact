@@ -170,18 +170,32 @@ def _resolve_child_alias(arg: ast.expr) -> str | None:
 def _kwarg_value(
     call: ast.Call, name: str, settings_defaults: dict[str, str]
 ) -> str | None:
-    """Return a kwarg's string value: literal, or `settings.X` resolved via defaults."""
+    """Return a kwarg's string value: literal, `settings.X` resolved via defaults, or an
+    f-string made of those (`f"{settings.API_V1_STR}/users"`)."""
     for kw in call.keywords:
-        if kw.arg != name:
-            continue
-        if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
-            return kw.value.value
-        if (
-            isinstance(kw.value, ast.Attribute)
-            and isinstance(kw.value.value, ast.Name)
-            and kw.value.value.id == "settings"
-        ):
-            return settings_defaults.get(kw.value.attr)
+        if kw.arg == name:
+            return _string_value(kw.value, settings_defaults)
+    return None
+
+
+def _string_value(node: ast.expr, settings_defaults: dict[str, str]) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if (
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "settings"
+    ):
+        return settings_defaults.get(node.attr)
+    if isinstance(node, ast.JoinedStr):
+        parts: list[str] = []
+        for value in node.values:
+            inner = value.value if isinstance(value, ast.FormattedValue) else value
+            part = _string_value(inner, settings_defaults)
+            if part is None:
+                return None
+            parts.append(part)
+        return "".join(parts)
     return None
 
 
